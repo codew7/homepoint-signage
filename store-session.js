@@ -6,6 +6,7 @@
    Cada local tiene su propio arbol en la Realtime Database:
      storeList/{storeId}: { name, createdAt }   indice para los selectores
      stores/{storeId}/screens/{screenId}/...    content | config | led
+     stores/{storeId}/ledLayout                 medidas del LED (solo superadmin)
    y los permisos salen de la cuenta:
      users/{uid}: { role, stores: { pv1: true }, profile: { email, lastLogin } }
 
@@ -201,6 +202,50 @@
     if (overlayEl) overlayEl.style.display = 'none';
   }
 
+  /* ---------- Medidas del cartel LED ----------
+     stores/{storeId}/ledLayout: { default: {a, b}, screens: { {screenId}: {a, b} } }
+     con a y b = { w, h } en pixeles fisicos. Gana la medida propia de la
+     pantalla, despues la del local y por ultimo la de fabrica. A siempre
+     va en (0,0) y B pegada a su derecha, arriba: la consola de split
+     tiene que estar configurada con esas mismas coordenadas. */
+  var LED_DEFAULT_LAYOUT = { a: { w: 256, h: 512 }, b: { w: 128, h: 256 } };
+  var LED_MIN_SIDE = 8;
+  var LED_MAX_SIDE = 4096;
+
+  function validLedSide(n) {
+    return typeof n === 'number' && n % 1 === 0 && n >= LED_MIN_SIDE && n <= LED_MAX_SIDE;
+  }
+
+  function validLedLayout(l) {
+    return !!(l && l.a && l.b && validLedSide(l.a.w) && validLedSide(l.a.h) && validLedSide(l.b.w) && validLedSide(l.b.h));
+  }
+
+  function cloneLedLayout(l) {
+    return { a: { w: l.a.w, h: l.a.h }, b: { w: l.b.w, h: l.b.h } };
+  }
+
+  // source: 'screen' | 'store' | 'factory'
+  function resolveLedLayout(node, screenId) {
+    var own = node && node.screens && node.screens[screenId];
+    if (validLedLayout(own)) return { layout: cloneLedLayout(own), source: 'screen' };
+    if (node && validLedLayout(node.default)) return { layout: cloneLedLayout(node.default), source: 'store' };
+    return { layout: cloneLedLayout(LED_DEFAULT_LAYOUT), source: 'factory' };
+  }
+
+  // Coordenadas de cada zona y tamaño total de la salida
+  function ledGeometry(l) {
+    return {
+      a: { x: 0, y: 0, w: l.a.w, h: l.a.h },
+      b: { x: l.a.w, y: 0, w: l.b.w, h: l.b.h },
+      width: l.a.w + l.b.w,
+      height: Math.max(l.a.h, l.b.h)
+    };
+  }
+
+  function ledSizeLabel(z) {
+    return z.w + 'x' + z.h;
+  }
+
   global.StoreSession = {
     ROLE_LABELS: ROLE_LABELS,
     path: path,
@@ -212,6 +257,13 @@
     forget: forget,
     showPicker: showPicker,
     showGate: showGate,
-    hideOverlay: hideOverlay
+    hideOverlay: hideOverlay,
+    LED_DEFAULT_LAYOUT: LED_DEFAULT_LAYOUT,
+    LED_MIN_SIDE: LED_MIN_SIDE,
+    LED_MAX_SIDE: LED_MAX_SIDE,
+    validLedLayout: validLedLayout,
+    resolveLedLayout: resolveLedLayout,
+    ledGeometry: ledGeometry,
+    ledSizeLabel: ledSizeLabel
   };
 })(window);

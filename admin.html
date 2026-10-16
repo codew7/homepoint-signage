@@ -1565,8 +1565,9 @@
     }
 
     /* ========== PANTALLAS LED ========== */
-    /* Escenario: replica la geometria real de la salida (384x512).
-       A y B se ubican en porcentajes de ese lienzo. */
+    /* Escenario: replica la geometria real de la salida (por defecto 384x512,
+       configurable por local). --led-w/--led-h son los pixeles de la salida;
+       A, B y la zona sin uso los ubica positionLedZones() en porcentajes. */
     .led-stage-wrap {
       position: relative;
       background: #000;
@@ -1588,21 +1589,25 @@
     }
 
     .led-stage {
+      --led-w: 384;
+      --led-h: 512;
       position: relative;
-      width: 100%;
-      max-width: 264px;
-      aspect-ratio: 384 / 512;
+      /* 352px de alto como maximo: 384x512 queda en 264px de ancho */
+      width: min(100%, calc(352px * var(--led-w) / var(--led-h)));
+      aspect-ratio: var(--led-w) / var(--led-h);
+      /* Cuadricula cada 32 pixeles reales de la salida */
       background-image:
         linear-gradient(rgba(var(--tint),0.035) 1px, transparent 1px),
         linear-gradient(90deg, rgba(var(--tint),0.035) 1px, transparent 1px);
-      background-size: 8.333% 6.25%;
+      background-size: calc(3200% / var(--led-w)) calc(3200% / var(--led-h));
       outline: 1px solid rgba(var(--tint),0.07);
+      transition: width 0.35s var(--ease-sheet);
     }
+
+    .led-stage .unused[hidden] { display: none; }
 
     .led-stage .unused {
       position: absolute;
-      left: 66.667%; top: 50%;
-      width: 33.333%; height: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1626,8 +1631,11 @@
       transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
     }
 
-    .led-slot[data-slot="a"] { left: 0; top: 0; width: 66.667%; height: 100%; }
-    .led-slot[data-slot="b"] { left: 66.667%; top: 0; width: 33.333%; height: 50%; }
+    /* Imagen subida con otra medida: el reproductor la recorta para que entre */
+    .led-slot.is-stale,
+    .led-slot.is-stale.has-image { border: 1px dashed var(--warning); }
+    .led-slot.is-stale.has-image .slot-label { opacity: 1; }
+    .slot-label .stale { color: var(--warning); font-weight: 700; }
 
     .led-slot:hover,
     .led-slot.dragover,
@@ -1641,6 +1649,7 @@
       position: absolute;
       inset: 0;
       width: 100%; height: 100%;
+      object-fit: cover;
       image-rendering: pixelated;
       display: none;
     }
@@ -1693,8 +1702,11 @@
       line-height: 1.5;
     }
 
+    /* El tamaño lo calcula sizeLedThumb() para que entre en 34x45 */
     .led-thumb {
       position: relative;
+      align-self: center;
+      justify-self: center;
       width: 34px; height: 45px;
       background: #000;
       border-radius: 5px;
@@ -1702,10 +1714,14 @@
       box-shadow: 0 0 0 1px var(--hairline-strong);
     }
 
-    /* Miniatura con la geometria real: A 256x512 y B 128x256 sobre 384x512 */
-    .led-thumb img { position: absolute; top: 0; display: block; image-rendering: pixelated; }
-    .led-thumb .a { left: 0; width: 66.667%; height: 100%; }
-    .led-thumb .b { left: 66.667%; width: 33.333%; height: 50%; }
+    /* Miniatura con la geometria real de la salida (cover, como el reproductor) */
+    .led-thumb img { position: absolute; display: block; object-fit: cover; image-rendering: pixelated; }
+
+    .led-stale {
+      color: var(--warning);
+      font-weight: 600;
+      cursor: help;
+    }
 
     #led-pair-list .slide-item { grid-template-columns: 34px minmax(0, 1fr) auto; }
 
@@ -1765,6 +1781,138 @@
     }
 
     @media (hover: none) { .list-hint { display: none; } }
+
+    /* ---------- Medidas del LED (modal, solo superadmin) ---------- */
+    .layout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    .layout-fields .modal-section-label:not(:first-child) { margin-top: 22px; }
+    .modal-section-label code { text-transform: none; letter-spacing: 0; }
+
+    .dim-group { display: grid; gap: 8px; }
+    .dim-group[hidden] { display: none; }
+    .layout-fields .form-group { margin-bottom: 10px; }
+
+    .dim-row {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr) auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dim-zone {
+      width: 32px; height: 32px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.875rem;
+      color: #fff;
+    }
+
+    /* Mismos colores que el patron de prueba de led.html */
+    .dim-zone.a, .layout-zone.a { background: #1e3a8a; box-shadow: inset 0 0 0 1px #60a5fa; }
+    .dim-zone.b, .layout-zone.b { background: #7c2d12; box-shadow: inset 0 0 0 1px #fb923c; }
+
+    .dim-row input {
+      width: 100%;
+      height: 38px;
+      padding: 0 10px;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.875rem;
+      text-align: center;
+      outline: none;
+      transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+    }
+
+    .dim-row input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+    .dim-row input.invalid { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
+
+    .dim-x, .dim-unit { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-4); }
+
+    .link-btn {
+      justify-self: start;
+      padding: 2px 0;
+      border: none;
+      background: none;
+      color: var(--ink-3);
+      font: inherit;
+      font-size: 0.75rem;
+      text-decoration: underline;
+      text-decoration-color: var(--hairline-strong);
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    .link-btn:hover { color: var(--primary-ink); text-decoration-color: currentColor; }
+
+    .layout-preview .led-stage-wrap { padding: 18px; }
+
+    .layout-zone {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      overflow: hidden;
+      color: #fff;
+      transition: left 0.35s var(--ease-sheet), top 0.35s var(--ease-sheet), width 0.35s var(--ease-sheet), height 0.35s var(--ease-sheet);
+    }
+
+    .layout-zone b { font-size: 1.1rem; line-height: 1; }
+    .layout-zone span { font-family: var(--font-mono); font-size: 0.625rem; opacity: 0.85; white-space: nowrap; }
+
+    .layout-facts {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 12px;
+      margin-top: 12px;
+      font-size: 0.75rem;
+    }
+
+    .layout-facts dt { color: var(--ink-3); }
+    .layout-facts dd { font-family: var(--font-mono); color: var(--ink); text-align: right; }
+
+    .layout-alert {
+      margin-top: 20px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+      background: color-mix(in srgb, var(--warning) 10%, transparent);
+      color: var(--ink-2);
+      font-size: 0.8125rem;
+      line-height: 1.5;
+    }
+
+    .layout-alert strong { color: var(--warning); }
+    .layout-alert.is-error { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .layout-alert.is-error strong { color: var(--danger); }
+
+    .layout-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .layout-hint { margin-right: auto; font-size: 0.75rem; color: var(--ink-4); }
+
+    @media (max-width: 720px) {
+      .layout-grid { grid-template-columns: minmax(0, 1fr); }
+      .layout-preview { order: -1; }
+      .layout-actions { flex-wrap: wrap; }
+      .layout-hint { flex-basis: 100%; }
+    }
 
     /* ========== BIBLIOTECA DE IMAGENES ========== */
     .media-toolbar {
@@ -2441,15 +2589,17 @@
         </section>
 
         <!-- ============================== VISTA: PANTALLAS LED ============================== -->
-        <!-- Salida para la consola de split: A en (0,0) 256x512 y B en (256,0) 128x256 -->
+        <!-- Salida para la consola de split: A en (0,0) y B pegada a su derecha.
+             Las medidas son por local (y por pantalla): stores/{local}/ledLayout -->
         <section class="view" id="view-led" hidden>
           <div class="page-head">
             <div>
               <div class="page-eyebrow"><svg class="ico"><use href="#i-led"/></svg>Pantallas LED</div>
               <h1>Salida para consola de split</h1>
-              <div class="sub">Pares de imagenes de <code id="led-screen-name">default</code> en <strong class="store-name-label">tu punto de venta</strong> &middot; A <span class="mono">256&times;512</span> en (0,0) &middot; B <span class="mono">128&times;256</span> en (256,0)</div>
+              <div class="sub">Pares de imagenes de <code id="led-screen-name">default</code> en <strong class="store-name-label">tu punto de venta</strong> &middot; <span id="led-geometry-sub"></span></div>
             </div>
             <div class="page-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-led-layout" hidden><svg class="ico"><use href="#i-sliders"/></svg>Medidas</button>
               <button type="button" class="btn btn-outline btn-sm" id="btn-copy-led-link"><svg class="ico"><use href="#i-copy"/></svg>Copiar enlace</button>
               <a class="btn btn-outline btn-sm" id="led-link-test" href="led.html?test=1" target="_blank" rel="noopener"><svg class="ico"><use href="#i-grid"/></svg>Patron de prueba</a>
               <a class="btn btn-primary btn-sm" id="led-link" href="led.html" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>Abrir salida</a>
@@ -2461,16 +2611,16 @@
             <div class="card led-form-card" id="led-form-card">
               <div class="card-title">
                 <span class="title"><span id="led-form-title">Nuevo par</span><span class="edit-pill" id="led-edit-pill" hidden>Editando</span></span>
-                <span class="meta" id="led-form-meta">384&times;512</span>
+                <span class="meta" id="led-form-meta"></span>
               </div>
 
               <div class="led-stage-wrap">
-                <div class="led-stage">
-                  <div class="led-slot" data-slot="a" id="led-upload-a" tabindex="0" role="button" aria-label="Subir imagen A, 256 por 512">
+                <div class="led-stage" id="led-stage">
+                  <div class="led-slot" data-slot="a" id="led-upload-a" tabindex="0" role="button" aria-label="Subir imagen A">
                     <img id="led-preview-a" alt="Imagen A">
                     <div class="slot-label" id="led-label-a"></div>
                   </div>
-                  <div class="led-slot" data-slot="b" id="led-upload-b" tabindex="0" role="button" aria-label="Subir imagen B, 128 por 256">
+                  <div class="led-slot" data-slot="b" id="led-upload-b" tabindex="0" role="button" aria-label="Subir imagen B">
                     <img id="led-preview-b" alt="Imagen B">
                     <div class="slot-label" id="led-label-b"></div>
                   </div>
@@ -2625,6 +2775,84 @@
       </div>
 
       <button class="btn btn-primary btn-full" id="btn-save-config">Guardar configuracion</button>
+    </div>
+  </div>
+
+  <!-- ============================== MODAL: MEDIDAS DEL LED (superadmin) ============================== -->
+  <!-- Medida por defecto del local y, opcional, una propia para la pantalla abierta -->
+  <div class="modal-overlay" id="led-layout-modal" role="dialog" aria-modal="true" aria-labelledby="led-layout-title">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="led-layout-title">Medidas del cartel LED</h2>
+          <div class="sub">Pixeles fisicos de cada zona &middot; tienen que coincidir con la consola de split</div>
+        </div>
+        <button class="modal-close" onclick="closeModal('led-layout-modal')" aria-label="Cerrar"><svg class="ico"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div class="layout-grid">
+        <div class="layout-fields">
+          <div class="modal-section-label">Punto de venta</div>
+          <p class="modal-note">Medida de todas las pantallas LED de <strong class="store-name-label">este local</strong> que no tengan una propia.</p>
+          <div class="dim-group" data-scope="store">
+            <div class="dim-row">
+              <span class="dim-zone a">A</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="a" data-side="w" aria-label="Ancho de A en el local">
+              <span class="dim-x">&times;</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="a" data-side="h" aria-label="Alto de A en el local">
+              <span class="dim-unit">px</span>
+            </div>
+            <div class="dim-row">
+              <span class="dim-zone b">B</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="b" data-side="w" aria-label="Ancho de B en el local">
+              <span class="dim-x">&times;</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="b" data-side="h" aria-label="Alto de B en el local">
+              <span class="dim-unit">px</span>
+            </div>
+            <button type="button" class="link-btn" id="layout-factory">Restablecer medida de fabrica (256&times;512 + 128&times;256)</button>
+          </div>
+
+          <div class="modal-section-label">Pantalla <code id="layout-screen-name">default</code></div>
+          <div class="form-group">
+            <label class="switch">Usar una medida propia en esta pantalla <input type="checkbox" id="layout-own"></label>
+          </div>
+          <div class="dim-group" data-scope="screen" hidden>
+            <div class="dim-row">
+              <span class="dim-zone a">A</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="a" data-side="w" aria-label="Ancho de A en la pantalla">
+              <span class="dim-x">&times;</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="a" data-side="h" aria-label="Alto de A en la pantalla">
+              <span class="dim-unit">px</span>
+            </div>
+            <div class="dim-row">
+              <span class="dim-zone b">B</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="b" data-side="w" aria-label="Ancho de B en la pantalla">
+              <span class="dim-x">&times;</span>
+              <input type="number" inputmode="numeric" min="8" max="4096" step="1" data-zone="b" data-side="h" aria-label="Alto de B en la pantalla">
+              <span class="dim-unit">px</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="layout-preview">
+          <div class="modal-section-label">Salida de <span id="layout-preview-screen">default</span></div>
+          <div class="led-stage-wrap">
+            <div class="led-stage" id="layout-stage">
+              <div class="layout-zone a"><b>A</b><span></span></div>
+              <div class="layout-zone b"><b>B</b><span></span></div>
+            </div>
+          </div>
+          <dl class="layout-facts" id="layout-facts"></dl>
+        </div>
+      </div>
+
+      <div class="layout-alert" id="layout-alert" hidden></div>
+
+      <div class="layout-actions">
+        <span class="layout-hint">Se aplica al instante en los carteles conectados.</span>
+        <button type="button" class="btn btn-outline" onclick="closeModal('led-layout-modal')">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-save-layout"><svg class="ico"><use href="#i-check"/></svg>Guardar medidas</button>
+      </div>
     </div>
   </div>
 
@@ -2975,6 +3203,7 @@
           document.getElementById('access-gate').hidden = true;
           document.getElementById('admin-panel').classList.add('visible');
           document.getElementById('btn-stores').hidden = !ctx.isSuper;
+          document.getElementById('btn-led-layout').hidden = !ctx.isSuper;
           renderStorePicker();
 
           var saved = null;
@@ -3031,6 +3260,7 @@
     function detachStoreListeners() {
       if (slidesRef) { slidesRef.off(); slidesRef = null; }
       if (ledRef) { ledRef.off(); ledRef = null; }
+      if (ledLayoutRef) { ledLayoutRef.off(); ledLayoutRef = null; }
     }
 
     function renderStorePicker() {
@@ -3073,6 +3303,8 @@
       renderSlideList();
       renderLedPairList();
 
+      // Las medidas son del local: llegan antes que la pantalla elegida
+      loadLedLayout();
       loadScreenList(function() {
         loadSlides();
         loadConfig();
@@ -3792,16 +4024,278 @@
 
     /* ==========================================================
        PANTALLA LED (2 IMÁGENES)
-       led.html dibuja A en (0,0) 256x512 y B en (256,0) 128x256 para
-       que la consola de split lea cada region. Los datos viven en
+       led.html dibuja A en (0,0) y B pegada a su derecha para que la
+       consola de split lea cada region. Los pares viven en
        stores/{local}/screens/{id}/led, separados de content y config.
+       Las medidas de A y B salen de stores/{local}/ledLayout: la propia
+       de la pantalla, si tiene, o la del local (la de fabrica es
+       256x512 + 128x256). Solo el superadmin las cambia.
        ========================================================== */
-    var LED_SLOTS = {
-      a: { w: 256, h: 512 },
-      b: { w: 128, h: 256 }
-    };
     var ledPairs = [];
     var ledRef = null;
+    var ledLayoutRef = null;
+    var ledLayoutNode = null;
+    var ledLayoutInfo = StoreSession.resolveLedLayout(null, 'default');
+    // Medida con la que se subio cada imagen cargada en el formulario
+    // ('256x512'), para guardarla en el par y detectar las desactualizadas
+    var ledFormSizes = { a: '', b: '' };
+
+    // Medida vigente de A y B en la pantalla abierta: { a: {w,h}, b: {w,h} }
+    function ledSlots() {
+      return ledLayoutInfo.layout;
+    }
+
+    function sizeText(label) {
+      return String(label).replace('x', '×');
+    }
+
+    // Los pares anteriores a las medidas configurables no guardan la
+    // suya: se subieron con la de fabrica
+    function pairSlotSize(pair, slot) {
+      return pair['size' + slot.toUpperCase()] ||
+        StoreSession.ledSizeLabel(StoreSession.LED_DEFAULT_LAYOUT[slot]);
+    }
+
+    // Zonas cuya imagen no coincide con la medida vigente
+    function staleLedSlots(pair, layout) {
+      return ['a', 'b'].filter(function(slot) {
+        return pair['image' + slot.toUpperCase()] &&
+          pairSlotSize(pair, slot) !== StoreSession.ledSizeLabel(layout[slot]);
+      });
+    }
+
+    function pct(n, total) {
+      return (n / total * 100) + '%';
+    }
+
+    function placeBox(el, r, g) {
+      el.style.left = pct(r.x, g.width);
+      el.style.top = pct(r.y, g.height);
+      el.style.width = pct(r.w, g.width);
+      el.style.height = pct(r.h, g.height);
+    }
+
+    // Lo que queda en negro debajo de la zona mas baja
+    function ledUnusedRect(g) {
+      if (g.a.h === g.b.h) return null;
+      var low = g.a.h < g.b.h ? g.a : g.b;
+      return { x: low.x, y: low.h, w: low.w, h: g.height - low.h };
+    }
+
+    function setStageSize(stage, g) {
+      stage.style.setProperty('--led-w', g.width);
+      stage.style.setProperty('--led-h', g.height);
+    }
+
+    // Miniatura de la lista: la salida entera dentro de 34x45
+    function sizeLedThumb(el, g) {
+      var scale = Math.min(34 / g.width, 45 / g.height);
+      el.style.width = Math.max(4, Math.round(g.width * scale)) + 'px';
+      el.style.height = Math.max(4, Math.round(g.height * scale)) + 'px';
+    }
+
+    function loadLedLayout() {
+      if (ledLayoutRef) ledLayoutRef.off();
+      ledLayoutNode = null;
+      var storeAtCall = currentStore;
+      ledLayoutRef = db.ref(storePath('ledLayout'));
+      ledLayoutRef.on('value', function(snapshot) {
+        if (storeAtCall !== currentStore) return;
+        ledLayoutNode = snapshot.val();
+        refreshLedLayout();
+      }, function(err) {
+        showToast('No se pudieron leer las medidas del LED: ' + err.message, 'error');
+      });
+    }
+
+    // Recalcula la medida vigente (cambio de local, de pantalla o de
+    // medidas desde otra sesion) y redibuja todo lo que depende de ella
+    function refreshLedLayout() {
+      ledLayoutInfo = StoreSession.resolveLedLayout(ledLayoutNode, currentScreen);
+      var layout = ledSlots();
+      var g = StoreSession.ledGeometry(layout);
+
+      setStageSize(document.getElementById('led-stage'), g);
+      placeBox(document.getElementById('led-upload-a'), g.a, g);
+      placeBox(document.getElementById('led-upload-b'), g.b, g);
+      var unused = document.querySelector('#led-stage .unused');
+      var rest = ledUnusedRect(g);
+      unused.hidden = !rest;
+      if (rest) placeBox(unused, rest, g);
+
+      var sources = { screen: 'medida propia de la pantalla', store: 'medida del local', factory: 'medida de fabrica' };
+      document.getElementById('led-geometry-sub').innerHTML =
+        'A <span class="mono">' + g.a.w + '&times;' + g.a.h + '</span> en (0,0) &middot; ' +
+        'B <span class="mono">' + g.b.w + '&times;' + g.b.h + '</span> en (' + g.b.x + ',0) &middot; ' +
+        sources[ledLayoutInfo.source];
+      document.getElementById('led-form-meta').textContent = g.width + '×' + g.height;
+      ['a', 'b'].forEach(function(slot) {
+        document.getElementById('led-upload-' + slot).setAttribute('aria-label',
+          'Subir imagen ' + slot.toUpperCase() + ', ' + layout[slot].w + ' por ' + layout[slot].h);
+        resetLedUploadArea(slot);
+      });
+
+      updateScreenLinks();
+      renderLedPairList();
+      if (mediaPickerSlot && document.getElementById('media-picker-modal').classList.contains('visible')) renderPickerGrid();
+    }
+
+    /* ---------- Editor de medidas (solo superadmin) ----------
+       Las reglas solo dejan escribir ledLayout al superadmin; para el
+       resto el boton no aparece. */
+    function openLedLayoutModal() {
+      if (!storeCtx || !storeCtx.isSuper || !currentStore) return;
+      var node = ledLayoutNode || {};
+      var storeLayout = StoreSession.validLedLayout(node.default) ? node.default : StoreSession.LED_DEFAULT_LAYOUT;
+      var own = node.screens && node.screens[currentScreen];
+      var hasOwn = StoreSession.validLedLayout(own);
+
+      fillDimGroup('store', storeLayout);
+      fillDimGroup('screen', hasOwn ? own : storeLayout);
+      document.getElementById('layout-own').checked = hasOwn;
+      document.querySelector('.dim-group[data-scope="screen"]').hidden = !hasOwn;
+      document.getElementById('layout-screen-name').textContent = currentScreen;
+      document.getElementById('layout-preview-screen').textContent = currentScreen;
+      updateLayoutPreview();
+      openModal('led-layout-modal');
+    }
+
+    function dimInputs(scope) {
+      return document.querySelectorAll('.dim-group[data-scope="' + scope + '"] input');
+    }
+
+    function fillDimGroup(scope, layout) {
+      dimInputs(scope).forEach(function(input) {
+        input.value = layout[input.dataset.zone][input.dataset.side];
+        input.classList.remove('invalid');
+      });
+    }
+
+    // null si algun campo no es un entero dentro del rango
+    function readDimGroup(scope) {
+      var layout = { a: {}, b: {} };
+      var ok = true;
+      dimInputs(scope).forEach(function(input) {
+        var n = Number(input.value);
+        var valid = input.value !== '' && n % 1 === 0 &&
+          n >= StoreSession.LED_MIN_SIDE && n <= StoreSession.LED_MAX_SIDE;
+        input.classList.toggle('invalid', !valid);
+        if (!valid) ok = false;
+        layout[input.dataset.zone][input.dataset.side] = n;
+      });
+      return ok ? layout : null;
+    }
+
+    function readLayoutForm() {
+      var store = readDimGroup('store');
+      var own = document.getElementById('layout-own').checked;
+      var screen = own ? readDimGroup('screen') : null;
+      return {
+        store: store,
+        own: own,
+        screen: screen,
+        valid: !!store && (!own || !!screen),
+        effective: own ? screen : store
+      };
+    }
+
+    function updateLayoutPreview() {
+      var form = readLayoutForm();
+      var alert = document.getElementById('layout-alert');
+      document.getElementById('btn-save-layout').disabled = !form.valid;
+
+      if (!form.valid) {
+        alert.className = 'layout-alert is-error';
+        alert.innerHTML = '<strong>Revisa las medidas.</strong> Cada lado tiene que ser un numero entero entre ' +
+          StoreSession.LED_MIN_SIDE + ' y ' + StoreSession.LED_MAX_SIDE + ' px.';
+        alert.hidden = false;
+        // La vista previa se queda con la ultima medida valida
+        return;
+      }
+
+      var g = StoreSession.ledGeometry(form.effective);
+      var stage = document.getElementById('layout-stage');
+      setStageSize(stage, g);
+      ['a', 'b'].forEach(function(slot) {
+        var zone = stage.querySelector('.layout-zone.' + slot);
+        placeBox(zone, g[slot], g);
+        zone.querySelector('span').textContent = g[slot].w + '×' + g[slot].h;
+      });
+
+      document.getElementById('layout-facts').innerHTML =
+        '<dt>Salida total</dt><dd>' + g.width + ' × ' + g.height + ' px</dd>' +
+        '<dt>Zona A</dt><dd>(0, 0)</dd>' +
+        '<dt>Zona B</dt><dd>(' + g.b.x + ', 0)</dd>' +
+        '<dt>Origen</dt><dd>' + (form.own ? 'esta pantalla' : 'el local') + '</dd>';
+
+      // Solo se conocen los pares de la pantalla abierta: las demas
+      // pantallas del local tambien los ajustan, pero no se cuentan aca
+      var stale = ledPairs.filter(function(p) { return staleLedSlots(p, form.effective).length; }).length;
+      if (stale) {
+        alert.className = 'layout-alert';
+        alert.innerHTML = '<strong>' + stale + (stale === 1 ? ' par' : ' pares') + ' de ' + escapeHtml(currentScreen) +
+          (stale === 1 ? ' se subio' : ' se subieron') + ' con otra medida.</strong> El cartel ' +
+          (stale === 1 ? 'lo va' : 'los va') + ' a mostrar recortado para que entre, sin deformar, ' +
+          'hasta que vuelvas a cargar sus imagenes. En la lista quedan marcados como "medida anterior".';
+        alert.hidden = false;
+      } else {
+        alert.hidden = true;
+      }
+    }
+
+    function saveLedLayout() {
+      var form = readLayoutForm();
+      if (!form.valid || !currentStore) return;
+      var btn = document.getElementById('btn-save-layout');
+      var screenAtCall = currentScreen;
+      var stamp = firebase.database.ServerValue.TIMESTAMP;
+      var updates = {
+        'default': { a: form.store.a, b: form.store.b, updatedAt: stamp }
+      };
+      updates['screens/' + screenAtCall] = form.own
+        ? { a: form.screen.a, b: form.screen.b, updatedAt: stamp }
+        : null;
+
+      btn.disabled = true;
+      db.ref(storePath('ledLayout')).update(updates)
+        .then(function() {
+          closeModal('led-layout-modal');
+          var g = StoreSession.ledGeometry(form.effective);
+          showToast('Medidas guardadas · salida ' + g.width + '×' + g.height + ' en ' + screenAtCall);
+        })
+        .catch(function(err) {
+          showToast(err.code === 'PERMISSION_DENIED'
+            ? 'Solo el administrador general puede cambiar las medidas'
+            : 'Error al guardar las medidas: ' + err.message, 'error');
+        })
+        .finally(function() { btn.disabled = false; });
+    }
+
+    function setupLedLayoutEditor() {
+      document.getElementById('btn-led-layout').addEventListener('click', openLedLayoutModal);
+      document.querySelectorAll('.dim-group input').forEach(function(input) {
+        input.addEventListener('input', updateLayoutPreview);
+        input.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter' && !document.getElementById('btn-save-layout').disabled) saveLedLayout();
+        });
+      });
+      document.getElementById('layout-own').addEventListener('change', function() {
+        var group = document.querySelector('.dim-group[data-scope="screen"]');
+        group.hidden = !this.checked;
+        // Al activarla parte de la medida del local, que es la que venia usando
+        if (this.checked) {
+          var store = readDimGroup('store');
+          if (store) fillDimGroup('screen', store);
+          group.querySelector('input').focus();
+        }
+        updateLayoutPreview();
+      });
+      document.getElementById('layout-factory').addEventListener('click', function() {
+        fillDimGroup('store', StoreSession.LED_DEFAULT_LAYOUT);
+        updateLayoutPreview();
+      });
+      document.getElementById('btn-save-layout').addEventListener('click', saveLedLayout);
+    }
 
     function setupLedUploads() {
       ['a', 'b'].forEach(function(slot) {
@@ -3841,6 +4335,7 @@
         btn.addEventListener('click', function() { openMediaPicker(this.dataset.librarySlot); });
       });
       document.getElementById('btn-copy-led-link').addEventListener('click', copyLedLink);
+      setupLedLayoutEditor();
     }
 
     function handleLedFile(file, slot) {
@@ -3853,7 +4348,7 @@
         return;
       }
 
-      var size = LED_SLOTS[slot];
+      var size = ledSlots()[slot];
       fitImageToExactSize(file, size.w, size.h, function(blob, origW, origH) {
         if (!blob) {
           showToast('No se pudo procesar la imagen', 'error');
@@ -3864,9 +4359,8 @@
         }
         uploadLedBlob(blob, slot)
           .then(function(url) {
-            document.getElementById('led-url-' + slot).value = url;
-            document.getElementById('led-preview-' + slot).src = url;
-            document.getElementById('led-upload-' + slot).classList.add('has-image');
+            // La medida con la que se recorto, aunque cambie mientras sube
+            setLedSlotImage(slot, url, StoreSession.ledSizeLabel(size));
             showToast('Imagen ' + slot.toUpperCase() + ' subida');
           })
           .catch(function(err) {
@@ -3933,13 +4427,18 @@
     }
 
     function resetLedUploadArea(slot) {
-      var size = LED_SLOTS[slot];
+      var size = ledSlots()[slot];
       var area = document.getElementById('led-upload-' + slot);
+      var has = area.classList.contains('has-image');
+      // Imagen de un par subido con otra medida: se avisa en la zona
+      var stale = has && ledFormSizes[slot] && ledFormSizes[slot] !== StoreSession.ledSizeLabel(size);
       area.classList.remove('uploading');
+      area.classList.toggle('is-stale', !!stale);
       document.getElementById('led-label-' + slot).innerHTML =
         '<span class="letter">' + slot.toUpperCase() + '</span>' +
         '<span class="size">' + size.w + '&times;' + size.h + '</span><br>' +
-        (area.classList.contains('has-image') ? 'Reemplazar' : 'Subir imagen');
+        (stale ? '<span class="stale">Subida en ' + escapeHtml(sizeText(ledFormSizes[slot])) + '</span><br>' : '') +
+        (has ? 'Reemplazar' : 'Subir imagen');
     }
 
     function clearLedForm() {
@@ -3949,8 +4448,10 @@
       setLedEditMode(null);
     }
 
-    // Carga una URL ya subida en la zona A o B (o la vacia con url = '')
-    function setLedSlotImage(slot, url) {
+    // Carga una URL ya subida en la zona A o B (o la vacia con url = '').
+    // size: medida con la que se subio ('256x512'); por defecto la vigente
+    function setLedSlotImage(slot, url, size) {
+      ledFormSizes[slot] = url ? (size || StoreSession.ledSizeLabel(ledSlots()[slot])) : '';
       document.getElementById('led-url-' + slot).value = url || '';
       var preview = document.getElementById('led-preview-' + slot);
       if (url) preview.src = url;
@@ -3996,11 +4497,17 @@
       // Pares viejos sin createdAt: se les asigna uno para poder seguirlos
       if (!pair.createdAt) pair.createdAt = Date.now() + index;
 
-      setLedSlotImage('a', pair.imageA || '');
-      setLedSlotImage('b', pair.imageB || '');
+      setLedSlotImage('a', pair.imageA || '', pairSlotSize(pair, 'a'));
+      setLedSlotImage('b', pair.imageB || '', pairSlotSize(pair, 'b'));
       document.getElementById('led-title').value = pair.title || '';
       document.getElementById('led-duration').value = pair.duration || 10;
       setLedEditMode(pair.createdAt);
+
+      var stale = staleLedSlots(pair, ledSlots());
+      if (stale.length) {
+        showToast('Este par se subio con otra medida: vuelve a cargar ' +
+          stale.map(function(s) { return s.toUpperCase(); }).join(' y '));
+      }
 
       var card = document.getElementById('led-form-card');
       if (card.getBoundingClientRect().top < 64) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4018,6 +4525,8 @@
       pair.title = document.getElementById('led-title').value.trim();
       pair.imageA = imageA;
       pair.imageB = imageB;
+      pair.sizeA = ledFormSizes.a;
+      pair.sizeB = ledFormSizes.b;
       pair.duration = parseInt(document.getElementById('led-duration').value) || 10;
       pair.updatedAt = Date.now();
 
@@ -4066,6 +4575,8 @@
         title: document.getElementById('led-title').value.trim(),
         imageA: imageA,
         imageB: imageB,
+        sizeA: ledFormSizes.a,
+        sizeB: ledFormSizes.b,
         duration: parseInt(document.getElementById('led-duration').value) || 10,
         active: true,
         createdAt: Date.now()
@@ -4120,6 +4631,9 @@
       // El par en edicion pertenece a la pantalla anterior
       if (ledEditKey !== null) clearLedForm();
       if (ledRef) ledRef.off();
+      ledPairs = [];
+      // La pantalla nueva puede tener su propia medida
+      refreshLedLayout();
       ledRef = screenRef('led');
       ledRef.on('value', function(snapshot) {
         var data = snapshot.val();
@@ -4128,15 +4642,16 @@
           : [];
         renderLedPairList();
       });
-
-      updateScreenLinks();
     }
 
     // Enlaces y rotulos que nombran la pantalla actual, en ambas vistas
     function updateScreenLinks() {
       var q = playerQuery();
       document.getElementById('led-link').href = 'led.html' + q;
-      document.getElementById('led-link-test').href = 'led.html?s=' + encodeURIComponent(currentScreen) + '&test=1';
+      // El patron de prueba no tiene sesion: las medidas van en la URL
+      var layout = ledSlots();
+      document.getElementById('led-link-test').href = 'led.html?s=' + encodeURIComponent(currentScreen) + '&test=1' +
+        '&a=' + StoreSession.ledSizeLabel(layout.a) + '&b=' + StoreSession.ledSizeLabel(layout.b);
       document.getElementById('led-screen-name').textContent = currentScreen;
       document.getElementById('cartelera-link').href = 'index.html' + q;
       document.getElementById('cartelera-screen-name').textContent = currentScreen;
@@ -4156,6 +4671,9 @@
       empty.style.display = ledPairs.length ? 'none' : 'block';
       document.getElementById('led-list-hint').hidden = !ledPairs.length;
 
+      var layout = ledSlots();
+      var g = StoreSession.ledGeometry(layout);
+
       ledPairs.forEach(function(pair, index) {
         var li = document.createElement('li');
         li.className = 'slide-item' + (pair.active === false ? ' is-off' : '') +
@@ -4172,9 +4690,18 @@
 
         var thumb = document.createElement('div');
         thumb.className = 'led-thumb';
+        sizeLedThumb(thumb, g);
         thumb.innerHTML =
           (pair.imageA ? '<img class="a" src="' + escapeHtml(pair.imageA) + '" loading="lazy" alt="A">' : '') +
           (pair.imageB ? '<img class="b" src="' + escapeHtml(pair.imageB) + '" loading="lazy" alt="B">' : '');
+        thumb.querySelectorAll('img').forEach(function(img) { placeBox(img, g[img.className], g); });
+
+        var stale = staleLedSlots(pair, layout);
+        var staleHtml = stale.length
+          ? '<span class="led-stale" title="' + escapeHtml(stale.map(function(s) {
+              return s.toUpperCase() + ' se subio en ' + sizeText(pairSlotSize(pair, s)) + ' y la zona mide ' + layout[s].w + '×' + layout[s].h;
+            }).join(' · ') + '. El cartel la muestra recortada; edita el par y vuelve a cargarla.') + '">Medida anterior</span>'
+          : '';
 
         var info = document.createElement('div');
         info.className = 'slide-info';
@@ -4182,7 +4709,7 @@
           '<div class="name"><span class="led-order">' + String(index + 1).padStart(2, '0') + '</span>' +
             escapeHtml(pair.title || 'Par ' + (index + 1)) + '</div>' +
           '<div class="meta"><span>' + (pair.duration || 10) + 's</span>' +
-            statusHtml(pair.active !== false) +
+            statusHtml(pair.active !== false) + staleHtml +
           '</div>';
 
         var actions = document.createElement('div');
@@ -4951,7 +5478,7 @@
     function openMediaPicker(slot) {
       if (!currentStore) return;
       mediaPickerSlot = slot;
-      var size = LED_SLOTS[slot];
+      var size = ledSlots()[slot];
       document.getElementById('media-picker-title').textContent = 'Elegir imagen ' + slot.toUpperCase();
       document.getElementById('media-picker-sub').textContent =
         'Se pueden usar las de ' + size.w + '×' + size.h + ' px exactos. Para otra medida, sube una nueva y se ajusta sola.';
@@ -4961,7 +5488,7 @@
     }
 
     function mediaFitsSlot(item, slot) {
-      var size = LED_SLOTS[slot];
+      var size = ledSlots()[slot];
       return item.w === size.w && item.h === size.h;
     }
 
@@ -4970,7 +5497,7 @@
       if (!slot || media.loading) return;
       var grid = document.getElementById('media-picker-grid');
       var summary = document.getElementById('media-picker-summary');
-      var size = LED_SLOTS[slot];
+      var size = ledSlots()[slot];
       var current = document.getElementById('led-url-' + slot).value;
 
       // Primero las subidas para esta misma zona
@@ -5013,13 +5540,13 @@
       var slot = mediaPickerSlot;
       if (!slot) return;
       if (!mediaFitsSlot(item, slot)) {
-        var size = LED_SLOTS[slot];
+        var size = ledSlots()[slot];
         showToast(item.w
           ? 'Mide ' + item.w + '×' + item.h + ': la zona ' + slot.toUpperCase() + ' necesita ' + size.w + '×' + size.h
           : 'Esperando que cargue la imagen…', 'error');
         return;
       }
-      setLedSlotImage(slot, item.url);
+      setLedSlotImage(slot, item.url, item.w + 'x' + item.h);
       closeModal('media-picker-modal');
       showToast('Imagen ' + slot.toUpperCase() + ' cargada desde la biblioteca');
     }

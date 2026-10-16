@@ -17,6 +17,7 @@
     "appId": "com.homepoint.led",
     "productName": "HomePoint LED",
     "directories": { "output": "dist" },
+    "publish": null,
     "files": [
       "main.js",
       "preload.js",

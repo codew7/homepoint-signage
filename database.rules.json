@@ -32,7 +32,49 @@
     "stores": {
       "$storeId": {
         ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'superadmin' || root.child('users').child(auth.uid).child('stores').child($storeId).val() === true)",
-        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'superadmin' || (root.child('users').child(auth.uid).child('role').val() === 'manager' && root.child('users').child(auth.uid).child('stores').child($storeId).val() === true))"
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'superadmin'",
+        "screens": {
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'manager' && root.child('users').child(auth.uid).child('stores').child($storeId).val() === true"
+        },
+        "ledLayout": {
+          "default": {
+            ".validate": "newData.hasChildren(['a', 'b'])",
+            "a": {
+              ".validate": "newData.hasChildren(['w', 'h'])",
+              "w": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+              "h": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+              "$other": { ".validate": false }
+            },
+            "b": {
+              ".validate": "newData.hasChildren(['w', 'h'])",
+              "w": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+              "h": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+              "$other": { ".validate": false }
+            },
+            "updatedAt": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          },
+          "screens": {
+            "$screenId": {
+              ".validate": "$screenId.matches(/^[a-z0-9_-]{1,60}$/) && newData.hasChildren(['a', 'b'])",
+              "a": {
+                ".validate": "newData.hasChildren(['w', 'h'])",
+                "w": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+                "h": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+                "$other": { ".validate": false }
+              },
+              "b": {
+                ".validate": "newData.hasChildren(['w', 'h'])",
+                "w": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+                "h": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 8 && newData.val() <= 4096" },
+                "$other": { ".validate": false }
+              },
+              "updatedAt": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        }
       }
     },
 

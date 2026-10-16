@@ -26,7 +26,7 @@
     }
 
     /* El tamaño CSS lo fija fitCanvas() a partir de devicePixelRatio, para que
-       los 384x512 pixeles del canvas caigan 1:1 en pixeles fisicos. */
+       los pixeles del canvas (la medida configurada) caigan 1:1 en pixeles fisicos. */
     #led {
       position: fixed;
       top: 0;
@@ -354,17 +354,6 @@
         appId: "1:991071394856:web:02b266f05e24eff682291d"
       };
 
-    /* ==========================================================
-       GEOMETRÍA DE LAS REGIONES LED (pixeles fisicos)
-       La consola parte la imagen por coordenadas: estos valores
-       tienen que coincidir con su configuracion.
-       ========================================================== */
-    const LED_REGIONS = {
-      a: { x: 0,   y: 0, w: 256, h: 512 },
-      b: { x: 256, y: 0, w: 128, h: 256 }
-    };
-    const LED_WIDTH = 384;
-    const LED_HEIGHT = 512;
     const LED_DEFAULT_DURATION = 10;
 
     /* ==========================================================
@@ -381,8 +370,56 @@
       debugMode: params.get('debug') === '1',
       pairs: [],          // [{ imgA, imgB, duration, title }]
       currentIndex: 0,
-      timer: null
+      timer: null,
+      layoutSource: 'factory'   // 'screen' | 'store' | 'factory' | 'url' | 'cache'
     };
+
+    /* ==========================================================
+       GEOMETRÍA DE LAS REGIONES LED (pixeles fisicos)
+       La consola parte la imagen por coordenadas: A en (0,0) y B pegada
+       a su derecha. Las medidas se configuran por local (y por pantalla)
+       en el admin: stores/{local}/ledLayout. Hasta leerlas se usa la
+       ultima conocida para esta pantalla, o la de fabrica (256x512 + 128x256).
+       ========================================================== */
+    var LAYOUT_LAST_PREFIX = 'signtv_led_layout_last_';
+    var geo = StoreSession.ledGeometry(initialLayout());
+
+    // Con ?test=1 no hay sesion: el admin pasa las medidas en la URL
+    // (a=256x512&b=128x256) para que el patron coincida con la consola.
+    function initialLayout() {
+      var a = parseSize(params.get('a'));
+      var b = parseSize(params.get('b'));
+      if (a && b && StoreSession.validLedLayout({ a: a, b: b })) {
+        state.layoutSource = 'url';
+        return { a: a, b: b };
+      }
+      try {
+        var last = JSON.parse(localStorage.getItem(LAYOUT_LAST_PREFIX + state.screenId));
+        if (StoreSession.validLedLayout(last)) {
+          state.layoutSource = 'cache';
+          return last;
+        }
+      } catch (e) { /* sin storage o dato roto */ }
+      return StoreSession.resolveLedLayout(null).layout;
+    }
+
+    function parseSize(text) {
+      var m = /^(\d{1,4})x(\d{1,4})$/i.exec(text || '');
+      return m ? { w: parseInt(m[1], 10), h: parseInt(m[2], 10) } : null;
+    }
+
+    // Aplica una medida nueva sin recargar: cambia el tamaño del canvas
+    function applyLayout(layout, source) {
+      state.layoutSource = source;
+      var next = StoreSession.ledGeometry(layout);
+      try { localStorage.setItem(LAYOUT_LAST_PREFIX + state.screenId, JSON.stringify(layout)); } catch (e) { /* silenciar */ }
+      if (next.a.w === geo.a.w && next.a.h === geo.a.h && next.b.w === geo.b.w && next.b.h === geo.b.h) {
+        updateDebug();
+        return;
+      }
+      geo = next;
+      fitCanvas();
+    }
 
     const canvas = document.getElementById('led');
     const ctx = canvas.getContext('2d');
@@ -390,16 +427,16 @@
     /* ==========================================================
        CANVAS 1:1 CON PIXELES FISICOS
        Con escalado de Windows o zoom del navegador, 1px CSS deja de
-       ser 1px real. El canvas tiene siempre 384x512 pixeles propios y
-       su tamaño CSS se divide por devicePixelRatio para compensar.
+       ser 1px real. El canvas tiene tantos pixeles propios como la
+       salida configurada y su tamaño CSS se divide por devicePixelRatio
+       para compensar.
        ========================================================== */
     function fitCanvas() {
       var dpr = window.devicePixelRatio || 1;
-      canvas.width = LED_WIDTH;
-      canvas.height = LED_HEIGHT;
-      canvas.style.width = (LED_WIDTH / dpr) + 'px';
-      canvas.style.height = (LED_HEIGHT / dpr) + 'px';
-      ctx.imageSmoothingEnabled = false;
+      canvas.width = geo.width;
+      canvas.height = geo.height;
+      canvas.style.width = (geo.width / dpr) + 'px';
+      canvas.style.height = (geo.height / dpr) + 'px';
       draw();
       updateDebug();
     }
@@ -424,9 +461,9 @@
        DIBUJO
        ========================================================== */
     function draw() {
-      ctx.clearRect(0, 0, LED_WIDTH, LED_HEIGHT);
+      ctx.clearRect(0, 0, geo.width, geo.height);
       ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, LED_WIDTH, LED_HEIGHT);
+      ctx.fillRect(0, 0, geo.width, geo.height);
 
       if (state.testMode) {
         drawTestPattern();
@@ -435,23 +472,36 @@
 
       var pair = state.pairs[state.currentIndex];
       if (!pair) return;
-      drawRegion(pair.imgA, LED_REGIONS.a);
-      drawRegion(pair.imgB, LED_REGIONS.b);
+      drawRegion(pair.imgA, geo.a);
+      drawRegion(pair.imgB, geo.b);
     }
 
     // Si la imagen no cargo (o fallo) la region queda en negro;
-    // la otra se dibuja igual.
+    // la otra se dibuja igual. Con la medida exacta se copia pixel a
+    // pixel; si la zona cambio de medida despues de subir el par, se
+    // ajusta con "cover" centrado (recorta, nunca deforma) y suavizado.
     function drawRegion(img, r) {
-      if (img && img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, r.x, r.y, r.w, r.h);
+      if (!img || !img.complete || !img.naturalWidth) return;
+      var iw = img.naturalWidth;
+      var ih = img.naturalHeight;
+      if (iw === r.w && ih === r.h) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, r.x, r.y);
+        return;
       }
+      var scale = Math.max(r.w / iw, r.h / ih);
+      var sw = r.w / scale;
+      var sh = r.h / scale;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, r.x, r.y, r.w, r.h);
     }
 
     // Patron de calibracion: bordes de 1px, cuadricula cada 32px y rotulos.
     // Sirve para verificar en la consola que el split coincide.
     function drawTestPattern() {
-      drawTestRegion(LED_REGIONS.a, '#1e3a8a', '#60a5fa', 'A');
-      drawTestRegion(LED_REGIONS.b, '#7c2d12', '#fb923c', 'B');
+      drawTestRegion(geo.a, '#1e3a8a', '#60a5fa', 'A');
+      drawTestRegion(geo.b, '#7c2d12', '#fb923c', 'B');
     }
 
     function drawTestRegion(r, fill, line, label) {
@@ -469,14 +519,20 @@
       ctx.fillRect(r.x, r.y, 1, r.h);
       ctx.fillRect(r.x + r.w - 1, r.y, 1, r.h);
 
+      // Rotulos proporcionales: una zona chica no puede quedar tapada
+      var big = Math.max(10, Math.min(40, Math.floor(Math.min(r.w, r.h) / 4)));
+      var small = Math.max(8, Math.min(14, Math.floor(r.w / 9)));
+      var cx = r.x + r.w / 2;
+      var cy = r.y + r.h / 2;
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = 'bold 40px sans-serif';
-      ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 - 14);
-      ctx.font = 'bold 14px sans-serif';
-      ctx.fillText(r.w + '×' + r.h, r.x + r.w / 2, r.y + r.h / 2 + 16);
-      ctx.fillText('(' + r.x + ',' + r.y + ')', r.x + r.w / 2, r.y + r.h / 2 + 34);
+      ctx.font = 'bold ' + big + 'px sans-serif';
+      ctx.fillText(label, cx, cy - big * 0.35);
+      if (r.h < big + small * 3) return;
+      ctx.font = 'bold ' + small + 'px sans-serif';
+      ctx.fillText(r.w + '×' + r.h, cx, cy + big * 0.4);
+      ctx.fillText('(' + r.x + ',' + r.y + ')', cx, cy + big * 0.4 + small * 1.3);
     }
 
     function updateDebug() {
@@ -485,14 +541,19 @@
       var dpr = window.devicePixelRatio || 1;
       var pair = state.pairs[state.currentIndex];
       el.style.display = 'block';
-      el.style.left = (LED_WIDTH / dpr + 16) + 'px';
+      var sources = { screen: 'propia de la pantalla', store: 'del local', factory: 'de fábrica', url: 'de la URL', cache: 'última conocida' };
+      el.style.left = (geo.width / dpr + 16) + 'px';
       el.textContent =
         'Punto de venta: ' + (state.storeName || state.storeId || '-') + '\n' +
         'Pantalla: ' + state.screenId + '\n' +
+        'Medida: ' + sources[state.layoutSource] + '\n' +
+        'Zona A: ' + geo.a.w + '×' + geo.a.h + ' en (' + geo.a.x + ',' + geo.a.y + ')\n' +
+        'Zona B: ' + geo.b.w + '×' + geo.b.h + ' en (' + geo.b.x + ',' + geo.b.y + ')\n' +
+        'Salida: ' + geo.width + '×' + geo.height + '\n' +
         'devicePixelRatio: ' + dpr + '\n' +
         'Ventana CSS: ' + window.innerWidth + '×' + window.innerHeight + '\n' +
         'Ventana real: ' + Math.round(window.innerWidth * dpr) + '×' + Math.round(window.innerHeight * dpr) + '\n' +
-        'Canvas CSS: ' + (LED_WIDTH / dpr).toFixed(2) + '×' + (LED_HEIGHT / dpr).toFixed(2) + '\n' +
+        'Canvas CSS: ' + (geo.width / dpr).toFixed(2) + '×' + (geo.height / dpr).toFixed(2) + '\n' +
         'Pares activos: ' + state.pairs.length + '\n' +
         'Par actual: ' + (pair ? (state.currentIndex + 1) + ' ' + (pair.title || '') : '-');
     }
@@ -650,13 +711,35 @@
       if (state.storeId === storeId) { updateDebug(); return; }
       state.storeId = storeId;
       StoreSession.remember(auth.currentUser.uid, storeId);
+      loadLayoutFromCache();
       loadFromCache();
+      // Medidas del cartel: si el superadmin las cambia, el canvas se
+      // ajusta en vivo sin recargar
+      db.ref(StoreSession.path(storeId, 'ledLayout')).on('value', function(snapshot) {
+        var resolved = StoreSession.resolveLedLayout(snapshot.val(), state.screenId);
+        try { localStorage.setItem(layoutCacheKey(), JSON.stringify(resolved)); } catch (e) { /* silenciar */ }
+        applyLayout(resolved.layout, resolved.source);
+      }, function(error) {
+        console.error('Error Firebase (medidas):', error);
+      });
       db.ref(StoreSession.path(storeId, 'screens', state.screenId, 'led')).on('value', function(snapshot) {
         handleLedUpdate(snapshot.val());
       }, function(error) {
         console.error('Error Firebase:', error);
       });
       updateDebug();
+    }
+
+    // Sin red se arranca con la medida del local que se vio por ultima vez
+    function layoutCacheKey() {
+      return 'signtv_led_layout_' + state.storeId + '_' + state.screenId;
+    }
+
+    function loadLayoutFromCache() {
+      try {
+        var cached = JSON.parse(localStorage.getItem(layoutCacheKey()));
+        if (cached && StoreSession.validLedLayout(cached.layout)) applyLayout(cached.layout, cached.source);
+      } catch (e) { /* silenciar */ }
     }
 
     // Cerrar sesion desde los overlays de punto de venta: se vuelve al login
@@ -919,7 +1002,7 @@
       if (state.testMode || e.target.closest('#login-screen') || e.target.closest('#screen-menu') ||
           e.target.closest('#display-picker') || e.target.closest('.hp-store-overlay')) return;
       var dpr = window.devicePixelRatio || 1;
-      if (e.clientX * dpr < LED_WIDTH && e.clientY * dpr < LED_HEIGHT) return;
+      if (e.clientX * dpr < geo.width && e.clientY * dpr < geo.height) return;
       openScreenMenu();
     });
 
