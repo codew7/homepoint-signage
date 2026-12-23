@@ -70,45 +70,60 @@
       text-transform: uppercase;
     }
 
-    .login-box input {
+    /* Selector de sucursal: la cuenta de cada una va en el codigo */
+    .branch-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 1.2rem; }
+
+    .branch-list { display: grid; gap: 10px; }
+
+    .branch-btn {
+      display: flex;
+      align-items: center;
+      gap: 12px;
       width: 100%;
       padding: 14px 16px;
+      text-align: left;
+      background: rgba(0,0,0,0.25);
       border: 1px solid rgba(255,255,255,0.1);
       border-radius: 10px;
-      background: rgba(0,0,0,0.25);
       color: #fff;
+      font-family: inherit;
       font-size: 1rem;
-      margin-bottom: 0.7rem;
-      outline: none;
-      font-family: inherit;
-    }
-
-    .login-box input:focus { border-color: var(--primary); }
-
-    .login-error {
-      color: var(--danger);
-      font-size: 0.82rem;
-      margin-bottom: 0.8rem;
-      display: none;
-    }
-
-    .login-btn {
-      width: 100%;
-      margin-top: 0.6rem;
-      padding: 14px;
-      background: var(--primary);
-      color: #08130A;
-      border: none;
-      border-radius: 10px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
+      font-weight: 600;
       cursor: pointer;
-      font-family: inherit;
+      transition: border-color 0.15s;
     }
 
-    .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .branch-btn:hover,
+    .branch-btn:focus-visible { border-color: var(--primary); outline: none; }
+    .branch-btn:disabled { opacity: 0.5; cursor: progress; }
+
+    .branch-btn .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      opacity: 0.7;
+      flex: none;
+    }
+
+    .branch-btn .tag { margin-left: auto; font-size: 0.7rem; font-weight: 600; color: var(--primary); }
+
+    .branch-status { margin-top: 1rem; font-size: 0.82rem; color: rgba(255,255,255,0.5); }
+    .branch-status:empty { display: none; }
+    .branch-status.is-error { color: var(--danger); }
+
+    .branch-cancel {
+      margin-top: 1.2rem;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: transparent;
+      color: rgba(255,255,255,0.8);
+      font-family: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .branch-cancel:hover { border-color: var(--primary); color: var(--primary); }
 
     /* ========== DEBUG Y MENU (siempre fuera de la zona LED) ========== */
     #debug-info {
@@ -294,19 +309,26 @@
     }
 
     .picker-actions button:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* Cambio de sucursal: discreto, a la derecha y sin borde */
+    .picker-actions .picker-branch {
+      margin-left: auto;
+      border-color: transparent;
+      color: rgba(255,255,255,0.4);
+    }
   </style>
 </head>
 <body>
 
-  <!-- Login -->
-  <div id="login-screen">
+  <!-- Sucursal: se elige una vez y el equipo inicia sesion solo -->
+  <div id="login-screen" class="hidden">
     <div class="login-box">
       <div class="logo">Home<span>Point</span></div>
       <div class="subtitle">Salida LED</div>
-      <input type="email" id="login-email" placeholder="Correo electronico" autofocus>
-      <input type="password" id="login-password" placeholder="Contrasena">
-      <div class="login-error" id="login-error">Correo o contrasena incorrectos</div>
-      <button class="login-btn" id="login-btn">Ingresar</button>
+      <div class="branch-title">¿A qué sucursal se conecta este equipo?</div>
+      <div class="branch-list" id="branch-list"></div>
+      <div class="branch-status" id="branch-status"></div>
+      <button type="button" class="branch-cancel" id="branch-cancel" hidden>Cancelar</button>
     </div>
   </div>
 
@@ -325,6 +347,7 @@
       <div class="picker-actions">
         <button type="button" id="picker-detect">Volver a detectar</button>
         <button type="button" id="picker-cancel">Cerrar</button>
+        <button type="button" id="picker-branch" class="picker-branch" hidden></button>
       </div>
     </div>
   </div>
@@ -353,6 +376,18 @@
         messagingSenderId: "991071394856",
         appId: "1:991071394856:web:02b266f05e24eff682291d"
       };
+
+    /* ==========================================================
+       CUENTAS POR SUCURSAL
+       Uso interno: el equipo elige la sucursal una vez y desde ahi
+       inicia sesion solo con esta cuenta. Deben ser cuentas con rol
+       "player" y el local asignado en "Accesos" del panel.
+       Las mismas cuentas estan en index.html.
+       ========================================================== */
+    const BRANCH_ACCOUNTS = [
+      { id: 'munro',   name: 'Munro',   email: '1@hp.com', password: 'homepoint' },
+      { id: 'caseros', name: 'Caseros', email: '2@hp.com', password: 'homepoint' }
+    ];
 
     const LED_DEFAULT_DURATION = 10;
 
@@ -658,7 +693,13 @@
       showDisplayPicker();
     } else {
       auth.onAuthStateChanged(function(user) {
+        // Cambio de sucursal en curso: la pagina se recarga enseguida
+        if (branchSwitching) return;
         if (user) {
+          clearTimeout(branchRetry);
+          // Una sesion previa de una cuenta de sucursal la deja elegida
+          var branch = branchForUser(user);
+          if (branch) StoreSession.rememberBranch(branch.id);
           document.getElementById('login-screen').classList.add('hidden');
           // El login va primero, en la pantalla donde se abrio el archivo;
           // recien despues se elige el monitor de salida.
@@ -696,7 +737,9 @@
             console.error('Error al resolver el punto de venta:', error);
           });
         } else {
-          document.getElementById('login-screen').classList.remove('hidden');
+          var saved = findBranch(StoreSession.recallBranch());
+          if (saved) connectBranch(saved, false);
+          else showBranchPicker('', false);
         }
       });
     }
@@ -742,8 +785,10 @@
       } catch (e) { /* silenciar */ }
     }
 
-    // Cerrar sesion desde los overlays de punto de venta: se vuelve al login
+    // Cerrar sesion desde los overlays de punto de venta: se olvida la
+    // sucursal (si no, volveria a entrar sola) y se vuelve a elegir
     function logout() {
+      StoreSession.forgetBranch();
       auth.signOut().then(function() { location.reload(); });
     }
 
@@ -758,30 +803,89 @@
       window.location.href = url.toString();
     }
 
-    document.getElementById('login-btn').addEventListener('click', doLogin);
-    document.getElementById('login-password').addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') doLogin();
+    /* ==========================================================
+       SUCURSAL
+       Sin sesion se entra con la cuenta de la sucursal recordada; si
+       no hay ninguna, se pregunta. El cambio (menu o selector de
+       monitor) inicia sesion con la otra cuenta y recien entonces
+       recarga: si falla, el cartel actual sigue andando.
+       ========================================================== */
+    var branchSwitching = false;
+    var branchRetry = null;
+
+    document.getElementById('branch-cancel').addEventListener('click', function() {
+      document.getElementById('login-screen').classList.add('hidden');
     });
 
-    function doLogin() {
-      var email = document.getElementById('login-email').value.trim();
-      var pwd = document.getElementById('login-password').value;
-      var errorEl = document.getElementById('login-error');
-      var btn = document.getElementById('login-btn');
+    function findBranch(id) {
+      return BRANCH_ACCOUNTS.filter(function(b) { return b.id === id; })[0] || null;
+    }
 
-      errorEl.style.display = 'none';
-      btn.disabled = true;
-      btn.textContent = 'Ingresando...';
+    function branchForUser(user) {
+      var email = user && user.email ? user.email.toLowerCase() : '';
+      return BRANCH_ACCOUNTS.filter(function(b) { return b.email && b.email.toLowerCase() === email; })[0] || null;
+    }
 
-      auth.signInWithEmailAndPassword(email, pwd)
-        .catch(function() {
-          errorEl.style.display = 'block';
-          document.getElementById('login-password').value = '';
-          document.getElementById('login-password').focus();
+    // fromMenu: hay una sesion andando, se puede cancelar
+    function showBranchPicker(message, fromMenu) {
+      var current = branchForUser(auth.currentUser);
+      var list = document.getElementById('branch-list');
+      list.innerHTML = '';
+      BRANCH_ACCOUNTS.forEach(function(b) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'branch-btn';
+        btn.innerHTML = '<span class="dot"></span>' + escapeHtml(b.name) +
+          (b === current ? '<span class="tag">Actual</span>' : '');
+        btn.addEventListener('click', function() { pickBranch(b, fromMenu); });
+        list.appendChild(btn);
+      });
+      setBranchStatus(message || '', !!message);
+      document.getElementById('branch-cancel').hidden = !fromMenu;
+      document.getElementById('login-screen').classList.remove('hidden');
+      if (list.firstChild) list.firstChild.focus();
+    }
+
+    function setBranchStatus(text, isError) {
+      var el = document.getElementById('branch-status');
+      el.textContent = text;
+      el.classList.toggle('is-error', !!isError);
+    }
+
+    function pickBranch(branch, fromMenu) {
+      if (fromMenu && branch === branchForUser(auth.currentUser)) {
+        document.getElementById('login-screen').classList.add('hidden');
+        return;
+      }
+      connectBranch(branch, fromMenu);
+    }
+
+    // Sin red, en el arranque se reintenta solo cada 15 s
+    function connectBranch(branch, fromMenu) {
+      clearTimeout(branchRetry);
+      showBranchPicker('', fromMenu);
+      if (!branch.email || !branch.password) {
+        setBranchStatus('Falta configurar la cuenta de ' + branch.name + '.', true);
+        return;
+      }
+      document.querySelectorAll('.branch-btn').forEach(function(b) { b.disabled = true; });
+      setBranchStatus('Conectando con ' + branch.name + '...');
+      branchSwitching = fromMenu;
+
+      auth.signInWithEmailAndPassword(branch.email, branch.password)
+        .then(function() {
+          StoreSession.rememberBranch(branch.id);
+          if (fromMenu) location.reload();
         })
-        .finally(function() {
-          btn.disabled = false;
-          btn.textContent = 'Ingresar';
+        .catch(function(error) {
+          branchSwitching = false;
+          var offline = error && error.code === 'auth/network-request-failed';
+          showBranchPicker(offline
+            ? 'Sin conexión. Se reintenta en unos segundos...'
+            : 'No se pudo ingresar a ' + branch.name + '. Revisa la cuenta configurada.', fromMenu);
+          if (offline && !fromMenu) {
+            branchRetry = setTimeout(function() { connectBranch(branch, false); }, 15000);
+          }
         });
     }
 
@@ -809,6 +913,12 @@
 
     function showDisplayPicker() {
       document.getElementById('display-picker').classList.remove('hidden');
+      // Este selector aparece en cada arranque de la app: es el lugar a
+      // mano para cambiar de sucursal (el patron de prueba no tiene sesion)
+      var branchBtn = document.getElementById('picker-branch');
+      var branch = branchForUser(auth.currentUser);
+      branchBtn.hidden = state.testMode;
+      branchBtn.textContent = (branch ? 'Sucursal: ' + branch.name + ' · ' : '') + 'Cambiar sucursal';
       detectScreens();
     }
 
@@ -988,6 +1098,7 @@
 
     document.getElementById('picker-detect').addEventListener('click', detectScreens);
     document.getElementById('picker-cancel').addEventListener('click', hideDisplayPicker);
+    document.getElementById('picker-branch').addEventListener('click', function() { showBranchPicker('', true); });
 
     document.addEventListener('click', function(e) {
       if (menuVisible && !e.target.closest('#screen-menu')) closeScreenMenu();
@@ -1029,6 +1140,15 @@
         });
         menu.appendChild(storeItem);
       }
+
+      var branchItem = document.createElement('div');
+      branchItem.className = 'menu-item';
+      branchItem.textContent = 'Cambiar sucursal';
+      branchItem.addEventListener('click', function() {
+        closeScreenMenu();
+        showBranchPicker('', true);
+      });
+      menu.appendChild(branchItem);
 
       db.ref(StoreSession.path(state.storeId, 'screens')).once('value', function(snapshot) {
         var data = snapshot.val() || {};

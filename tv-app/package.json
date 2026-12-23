@@ -1,0 +1,21 @@
+{
+  "name": "homepoint-tv",
+  "productName": "HomePoint Cartelera",
+  "version": "1.0.1",
+  "description": "Cartelera (index.html) como APK para televisores Android viejos",
+  "private": true,
+  "scripts": {
+    "web": "node build.js --web",
+    "apk": "node build.js"
+  },
+  "devDependencies": {
+    "@babel/core": "7.25.2",
+    "@babel/preset-env": "7.25.4",
+    "acorn": "8.12.1",
+    "autoprefixer": "10.4.20",
+    "core-js-bundle": "3.38.1",
+    "firebase": "8.10.1",
+    "postcss": "8.4.47",
+    "whatwg-fetch": "3.6.20"
+  }
+}

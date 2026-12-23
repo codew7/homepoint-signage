@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.gradle/
+build/
+app/build/
+local.properties
+# Generado por build.js a partir de ../index.html
+app/src/main/assets/
+# La clave de firma NO va al repo: sin ella no se puede actualizar la app
+# instalada. Guardar una copia aparte.
+keystore/

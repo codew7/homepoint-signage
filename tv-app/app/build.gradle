@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// La version sale de tv-app/package.json (build.js la pasa con -PappVersion)
+def appVersion = (project.findProperty('appVersion') ?: '1.0.0').toString()
+def parts = appVersion.tokenize('.').collect { it.toInteger() }
+
+// Clave de firma fuera del repo (keystore/). Sin ella se firma con la de
+// debug, que no sirve para actualizar una app ya instalada.
+def keyProps = new Properties()
+def keyFile = rootProject.file('keystore/keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace 'ar.dev.signhp.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ar.dev.signhp.tv'
+        // Android 4.4: los televisores son viejos y no se actualizan
+        minSdk 19
+        targetSdk 34
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName appVersion
+    }
+
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile rootProject.file('keystore/' + keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}

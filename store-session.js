@@ -105,12 +105,28 @@
     try { localStorage.removeItem(LAST_STORE_PREFIX + uid); } catch (e) { /* silenciar */ }
   }
 
+  // Sucursal elegida en este equipo (index.html y led.html): define con que
+  // cuenta, de las que trae el codigo, inician sesion solos los reproductores
+  var BRANCH_KEY = 'hp_branch';
+
+  function rememberBranch(id) {
+    try { localStorage.setItem(BRANCH_KEY, id); } catch (e) { /* silenciar */ }
+  }
+
+  function recallBranch() {
+    try { return localStorage.getItem(BRANCH_KEY); } catch (e) { return null; }
+  }
+
+  function forgetBranch() {
+    try { localStorage.removeItem(BRANCH_KEY); } catch (e) { /* silenciar */ }
+  }
+
   /* ----------------------------------------------------------
      Overlays de los reproductores (index.html y led.html)
      Estilo propio, oscuro, igual en los dos: el admin usa los suyos.
      ---------------------------------------------------------- */
   var CSS =
-    '.hp-store-overlay{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;' +
+    '.hp-store-overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:950;display:flex;align-items:center;justify-content:center;' +
       'padding:16px;background:#0B0B0C;color:#F6F5F3;cursor:auto;overflow-y:auto;' +
       'font-family:Manrope,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}' +
     '.hp-store-box{width:100%;max-width:420px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);' +
@@ -125,13 +141,15 @@
     '.hp-store-item{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;text-align:left;' +
       'background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.1);border-radius:10px;color:inherit;' +
       'font:inherit;font-size:.95rem;font-weight:600;cursor:pointer;transition:border-color .15s}' +
-    '.hp-store-item:hover,.hp-store-item:focus-visible{border-color:#50d753;outline:none}' +
+    // :focus y no :focus-visible: con control remoto el foco es la unica guia,
+    // y un WebView viejo descarta la regla entera si no conoce el selector
+    '.hp-store-item:hover,.hp-store-item:focus{border-color:#50d753;outline:none}' +
     '.hp-store-item .dot{width:8px;height:8px;border-radius:50%;background:#50d753;opacity:.7;flex:none}' +
     '.hp-store-item .tag{margin-left:auto;font-size:.7rem;font-weight:600;color:#50d753}' +
     '.hp-store-meta{margin-top:1.4rem;font:12px/1.6 Consolas,ui-monospace,monospace;color:rgba(246,245,243,0.35);word-break:break-all}' +
     '.hp-store-btn{margin-top:1.2rem;padding:10px 16px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);' +
       'background:transparent;color:rgba(246,245,243,0.8);font:inherit;font-size:.85rem;cursor:pointer}' +
-    '.hp-store-btn:hover{border-color:#50d753;color:#50d753}';
+    '.hp-store-btn:hover,.hp-store-btn:focus{border-color:#50d753;color:#50d753;outline:none}';
 
   var overlayEl = null;
 
@@ -255,6 +273,9 @@
     remember: remember,
     recall: recall,
     forget: forget,
+    rememberBranch: rememberBranch,
+    recallBranch: recallBranch,
+    forgetBranch: forgetBranch,
     showPicker: showPicker,
     showGate: showGate,
     hideOverlay: hideOverlay,

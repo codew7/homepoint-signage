@@ -64,6 +64,7 @@
         radial-gradient(90% 70% at 50% 0%, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0) 60%),
         var(--panel);
       z-index: 1000;
+      cursor: auto;
     }
 
     #login-screen::after {
@@ -108,53 +109,77 @@
       text-transform: uppercase;
     }
 
-    .login-box input {
+    /* Selector de sucursal: la cuenta de cada una va en el codigo */
+    .branch-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 1.2rem;
+    }
+
+    .branch-list { display: grid; gap: 10px; }
+
+    .branch-btn {
+      display: flex;
+      align-items: center;
+      gap: 12px;
       width: 100%;
       padding: 15px 16px;
+      text-align: left;
+      background: rgba(0,0,0,0.25);
       border: 1px solid rgba(255,255,255,0.1);
       border-radius: 10px;
-      background: rgba(0,0,0,0.25);
       color: var(--ink);
+      font-family: inherit;
       font-size: 1rem;
-      margin-bottom: 0.7rem;
-      outline: none;
-      font-family: inherit;
-      transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
-    }
-
-    .login-box input::placeholder { color: var(--ink-faint); }
-
-    .login-box input:focus {
-      border-color: var(--primary);
-      background: rgba(0,0,0,0.4);
-    }
-
-    .login-error {
-      color: var(--danger);
-      font-size: 0.82rem;
-      margin-bottom: 0.8rem;
-      display: none;
-    }
-
-    .login-btn {
-      width: 100%;
-      margin-top: 0.6rem;
-      padding: 15px;
-      background: var(--primary);
-      color: #08130A;
-      border: none;
-      border-radius: 10px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
+      font-weight: 600;
       cursor: pointer;
-      transition: filter 0.2s var(--ease);
-      font-family: inherit;
+      transition: border-color 0.2s var(--ease);
     }
 
-    .login-btn:hover { filter: brightness(1.08); }
-    .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    /* :focus y no :focus-visible: con el control remoto del televisor el
+       foco es la unica señal de que boton esta elegido */
+    .branch-btn:hover,
+    .branch-btn:focus { border-color: var(--primary); outline: none; }
+    .branch-btn:disabled { opacity: 0.5; cursor: progress; }
+
+    .branch-btn .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      opacity: 0.7;
+      flex: none;
+    }
+
+    .branch-btn .tag {
+      margin-left: auto;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .branch-status {
+      margin-top: 1rem;
+      font-size: 0.82rem;
+      color: var(--ink-dim);
+    }
+
+    .branch-status:empty { display: none; }
+    .branch-status.is-error { color: var(--danger); }
+
+    .branch-cancel {
+      margin-top: 1.2rem;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: transparent;
+      color: var(--ink-dim);
+      font-family: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .branch-cancel:hover { border-color: var(--primary); color: var(--primary); }
 
     html, body {
       width: 100%; height: 100%;
@@ -330,8 +355,10 @@
       color: rgba(255,255,255,0.85);
     }
 
-    #screen-menu .menu-item:hover {
+    #screen-menu .menu-item:hover,
+    #screen-menu .menu-item:focus {
       background: rgba(255,255,255,0.08);
+      outline: none;
     }
 
     #screen-menu .menu-item.current {
@@ -797,15 +824,15 @@
 </head>
 <body>
 
-  <!-- Login -->
-  <div id="login-screen">
+  <!-- Sucursal: se elige una vez y el equipo inicia sesion solo -->
+  <div id="login-screen" class="hidden">
     <div class="login-box">
       <div class="logo">Home<span>Point</span></div>
       <div class="subtitle">Cartelera Digital</div>
-      <input type="email" id="login-email" placeholder="Correo electronico" autofocus>
-      <input type="password" id="login-password" placeholder="Contrasena">
-      <div class="login-error" id="login-error">Correo o contrasena incorrectos</div>
-      <button class="login-btn" id="login-btn">Ingresar</button>
+      <div class="branch-title">¿A qué sucursal se conecta este equipo?</div>
+      <div class="branch-list" id="branch-list"></div>
+      <div class="branch-status" id="branch-status"></div>
+      <button type="button" class="branch-cancel" id="branch-cancel" hidden>Cancelar</button>
     </div>
   </div>
 
@@ -867,6 +894,18 @@
       };
 
     /* ==========================================================
+       CUENTAS POR SUCURSAL
+       Uso interno: el equipo elige la sucursal una vez y desde ahi
+       inicia sesion solo con esta cuenta. Deben ser cuentas con rol
+       "player" y el local asignado en "Accesos" del panel.
+       Las mismas cuentas estan en led.html.
+       ========================================================== */
+    const BRANCH_ACCOUNTS = [
+      { id: 'munro',   name: 'Munro',   email: '1@hp.com', password: 'homepoint' },
+      { id: 'caseros', name: 'Caseros', email: '2@hp.com', password: 'homepoint' }
+    ];
+
+    /* ==========================================================
        ESTADO DE LA APLICACIÓN
        ========================================================== */
     const params = new URLSearchParams(window.location.search);
@@ -902,37 +941,101 @@
     updateClock();
     setInterval(updateClock, 1000);
 
-    // Login
-    document.getElementById('login-btn').addEventListener('click', doLogin);
-    document.getElementById('login-password').addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') doLogin();
+    /* ==========================================================
+       SUCURSAL
+       Sin sesion se entra con la cuenta de la sucursal recordada; si
+       no hay ninguna, se pregunta. El cambio desde el menu inicia
+       sesion con la otra cuenta y recien entonces recarga: si falla,
+       la cartelera actual sigue andando.
+       ========================================================== */
+    var branchSwitching = false;
+    var branchRetry = null;
+
+    document.getElementById('branch-cancel').addEventListener('click', function() {
+      document.getElementById('login-screen').classList.add('hidden');
     });
 
-    function doLogin() {
-      var email = document.getElementById('login-email').value.trim();
-      var pwd = document.getElementById('login-password').value;
-      var errorEl = document.getElementById('login-error');
-      var btn = document.getElementById('login-btn');
+    function findBranch(id) {
+      return BRANCH_ACCOUNTS.filter(function(b) { return b.id === id; })[0] || null;
+    }
 
-      errorEl.style.display = 'none';
-      btn.disabled = true;
-      btn.textContent = 'Ingresando...';
+    function branchForUser(user) {
+      var email = user && user.email ? user.email.toLowerCase() : '';
+      return BRANCH_ACCOUNTS.filter(function(b) { return b.email && b.email.toLowerCase() === email; })[0] || null;
+    }
 
-      auth.signInWithEmailAndPassword(email, pwd)
-        .catch(function() {
-          errorEl.style.display = 'block';
-          document.getElementById('login-password').value = '';
-          document.getElementById('login-password').focus();
+    // fromMenu: hay una sesion andando, se puede cancelar
+    function showBranchPicker(message, fromMenu) {
+      var current = branchForUser(auth.currentUser);
+      var list = document.getElementById('branch-list');
+      list.innerHTML = '';
+      BRANCH_ACCOUNTS.forEach(function(b) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'branch-btn';
+        btn.innerHTML = '<span class="dot"></span>' + escapeHtml(b.name) +
+          (b === current ? '<span class="tag">Actual</span>' : '');
+        btn.addEventListener('click', function() { pickBranch(b, fromMenu); });
+        list.appendChild(btn);
+      });
+      setBranchStatus(message || '', !!message);
+      document.getElementById('branch-cancel').hidden = !fromMenu;
+      document.getElementById('login-screen').classList.remove('hidden');
+      if (list.firstChild) list.firstChild.focus();
+    }
+
+    function setBranchStatus(text, isError) {
+      var el = document.getElementById('branch-status');
+      el.textContent = text;
+      el.classList.toggle('is-error', !!isError);
+    }
+
+    function pickBranch(branch, fromMenu) {
+      if (fromMenu && branch === branchForUser(auth.currentUser)) {
+        document.getElementById('login-screen').classList.add('hidden');
+        return;
+      }
+      connectBranch(branch, fromMenu);
+    }
+
+    // Sin red, en el arranque se reintenta solo cada 15 s
+    function connectBranch(branch, fromMenu) {
+      clearTimeout(branchRetry);
+      showBranchPicker('', fromMenu);
+      if (!branch.email || !branch.password) {
+        setBranchStatus('Falta configurar la cuenta de ' + branch.name + '.', true);
+        return;
+      }
+      document.querySelectorAll('.branch-btn').forEach(function(b) { b.disabled = true; });
+      setBranchStatus('Conectando con ' + branch.name + '...');
+      branchSwitching = fromMenu;
+
+      auth.signInWithEmailAndPassword(branch.email, branch.password)
+        .then(function() {
+          StoreSession.rememberBranch(branch.id);
+          if (fromMenu) location.reload();
         })
-        .finally(function() {
-          btn.disabled = false;
-          btn.textContent = 'Ingresar';
+        .catch(function(error) {
+          branchSwitching = false;
+          var offline = error && error.code === 'auth/network-request-failed';
+          showBranchPicker(offline
+            ? 'Sin conexión. Se reintenta en unos segundos...'
+            : 'No se pudo ingresar a ' + branch.name + '. Revisa la cuenta configurada.', fromMenu);
+          if (offline && !fromMenu) {
+            branchRetry = setTimeout(function() { connectBranch(branch, false); }, 15000);
+          }
         });
     }
 
     // Observar estado de sesión
     auth.onAuthStateChanged(function(user) {
+      // Cambio de sucursal en curso: la pagina se recarga enseguida
+      if (branchSwitching) return;
       if (user) {
+        clearTimeout(branchRetry);
+        // Una sesion previa de una cuenta de sucursal la deja elegida
+        var branch = branchForUser(user);
+        if (branch) StoreSession.rememberBranch(branch.id);
         document.getElementById('login-screen').classList.add('hidden');
         monitorConnection();
 
@@ -968,7 +1071,9 @@
           console.error('Error al resolver el punto de venta:', error);
         });
       } else {
-        document.getElementById('login-screen').classList.remove('hidden');
+        var saved = findBranch(StoreSession.recallBranch());
+        if (saved) connectBranch(saved, false);
+        else showBranchPicker('', false);
       }
     });
 
@@ -988,8 +1093,10 @@
       listenToFirebase();
     }
 
-    // Cerrar sesion desde los overlays de punto de venta: se vuelve al login
+    // Cerrar sesion desde los overlays de punto de venta: se olvida la
+    // sucursal (si no, volveria a entrar sola) y se vuelve a elegir
     function logout() {
+      StoreSession.forgetBranch();
       auth.signOut().then(function() { location.reload(); });
     }
 
@@ -1542,6 +1649,15 @@
         menu.appendChild(storeItem);
       }
 
+      var branchItem = document.createElement('div');
+      branchItem.className = 'menu-item';
+      branchItem.innerHTML = '<span class="dot"></span>Cambiar sucursal';
+      branchItem.addEventListener('click', function() {
+        closeScreenMenu();
+        showBranchPicker('', true);
+      });
+      menu.appendChild(branchItem);
+
       db.ref(StoreSession.path(state.storeId, 'screens')).once('value', function(snapshot) {
         var data = snapshot.val() || {};
         if (!data['default']) data['default'] = true;
@@ -1549,6 +1665,7 @@
         Object.keys(data).sort().forEach(function(screenId) {
           var item = document.createElement('div');
           item.className = 'menu-item' + (screenId === state.screenId ? ' current' : '');
+          item.dataset.current = screenId === state.screenId ? '1' : '';
           item.innerHTML = '<span class="dot"></span>' + escapeHtml(screenId);
           item.addEventListener('click', function() {
             if (screenId !== state.screenId) {
@@ -1563,15 +1680,97 @@
           menu.appendChild(item);
         });
 
+        // Con el control remoto se navega con el foco: cada item es enfocable
+        // y arranca sobre la pantalla actual
+        var all = menu.querySelectorAll('.menu-item');
+        all.forEach(function(el) { el.tabIndex = 0; });
         menu.classList.add('visible');
         menuVisible = true;
+        var start = menu.querySelector('.menu-item[data-current="1"]') || all[0];
+        if (start) start.focus();
       });
     }
 
     function closeScreenMenu() {
       document.getElementById('screen-menu').classList.remove('visible');
       menuVisible = false;
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     }
+
+    /* ==========================================================
+       CONTROL REMOTO (televisores sin mouse)
+       OK abre el menu; arriba/abajo recorren los items; OK elige;
+       Atras (o Esc) cierra. La app de Android llama a hpTv.back() y
+       hpTv.menu() desde las teclas fisicas Atras y Menu.
+       ========================================================== */
+    function overlayOpen() {
+      var el = document.querySelector('.hp-store-overlay');
+      return el && el.style.display !== 'none' ? el : null;
+    }
+
+    function moveFocus(container, selector, step) {
+      var items = Array.prototype.slice.call(container.querySelectorAll(selector));
+      if (!items.length) return;
+      var i = items.indexOf(document.activeElement);
+      var next = i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + step));
+      items[next].focus();
+    }
+
+    document.addEventListener('keydown', function(e) {
+      var key = e.key || '';
+      var code = e.keyCode;
+      var isEnter = key === 'Enter' || code === 13;
+      var isUp = key === 'ArrowUp' || code === 38;
+      var isDown = key === 'ArrowDown' || code === 40;
+      var isEsc = key === 'Escape' || code === 27;
+      var loginVisible = !document.getElementById('login-screen').classList.contains('hidden');
+
+      if (menuVisible) {
+        if (isUp || isDown) {
+          e.preventDefault();
+          moveFocus(document.getElementById('screen-menu'), '.menu-item', isUp ? -1 : 1);
+        } else if (isEnter && document.activeElement && document.activeElement.classList.contains('menu-item')) {
+          e.preventDefault();
+          document.activeElement.click();
+        } else if (isEsc) {
+          closeScreenMenu();
+        }
+        return;
+      }
+
+      // Selector de sucursal y overlays de local: botones reales, solo
+      // se ayuda a moverse entre ellos
+      var box = loginVisible ? document.getElementById('login-screen') : overlayOpen();
+      if (box) {
+        if (isUp || isDown) {
+          e.preventDefault();
+          moveFocus(box, 'button:not([hidden]):not([disabled])', isUp ? -1 : 1);
+        }
+        return;
+      }
+
+      if (isEnter) {
+        e.preventDefault();
+        openScreenMenu();
+      }
+    });
+
+    window.hpTv = {
+      // Devuelve true si cerro algo; si no, la app no hace nada (kiosco)
+      back: function() {
+        if (menuVisible) { closeScreenMenu(); return true; }
+        var cancel = document.getElementById('branch-cancel');
+        if (!document.getElementById('login-screen').classList.contains('hidden') && !cancel.hidden) {
+          cancel.click();
+          return true;
+        }
+        return false;
+      },
+      menu: function() {
+        if (menuVisible) closeScreenMenu();
+        else if (document.getElementById('login-screen').classList.contains('hidden') && !overlayOpen()) openScreenMenu();
+      }
+    };
   </script>
 </body>
 </html>

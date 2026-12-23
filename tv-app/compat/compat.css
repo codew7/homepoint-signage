@@ -1,0 +1,23 @@
+/* ========== RESPALDOS PARA WEBVIEW VIEJO (solo en la app de TV) ========== */
+
+/* Sin grid (Chrome < 57): la ficha de catalogo pasa a flex con las
+   mismas proporciones; las listas apiladas se separan con margen */
+@supports not (display: grid) {
+  .slide-catalogo { display: flex; }
+  .slide-catalogo-left { width: 44%; display: flex; flex-direction: column; }
+  .slide-catalogo-logo { align-self: flex-start; }
+  .slide-catalogo-body { margin: auto 0; }
+  .slide-catalogo-right { width: 56%; }
+  .branch-btn + .branch-btn,
+  .hp-store-item + .hp-store-item { margin-top: 10px; }
+}
+
+/* Sin gap en flex (Chrome < 84), detectado por compat.js */
+.no-flexgap .indicator + .indicator { margin-left: 8px; }
+.no-flexgap .status-dot { margin-right: 8px; }
+.no-flexgap .branch-btn .dot,
+.no-flexgap .hp-store-item .dot { margin-right: 12px; }
+.no-flexgap #screen-menu .menu-item .dot { margin-right: 8px; }
+.no-flexgap .slide-catalogo-leyenda::before { margin-right: 0.9em; }
+.no-flexgap .slide-price .cur,
+.no-flexgap .slide-catalogo-precio .cur { margin-right: 0.06em; }

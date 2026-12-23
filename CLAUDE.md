@@ -59,7 +59,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `store-session.js` es compartido por admin, index y led: `StoreSession.path(storeId, ...)` es el único lugar que arma rutas; `resolve()` lee rol y locales; `pick()` elige (preferido → último recordado en `hp_store_{uid}` → único); `showPicker`/`showGate` son los overlays de los reproductores
 - Reproductores: el local sale de la cuenta logueada. `?pv=` solo preselecciona entre los locales que la cuenta ya tiene (lo agregan los enlaces del admin). Cambiar de local recarga la página
 - Admin: selector "Local" en el header (se recuerda en `hp_admin_store`; la última pantalla por local en `hp_admin_screen_{storeId}`). Al cambiar de local se sueltan los listeners (`slidesRef`, `ledRef`). El botón "Accesos" (solo superadmin) crea/renombra locales, asigna rol y locales a usuarios y migra el contenido anterior (`screens/`) a `pv1`. No hay historial de cambios (se quitó a pedido del usuario)
-- Los overlays de selección de local y de "cuenta sin local" de los reproductores tienen botón "Cerrar sesión"
+- Los overlays de selección de local y de "cuenta sin local" de los reproductores tienen botón "Cerrar sesión" (también olvida la sucursal)
+- **Sucursal (Munro / Caseros):** `index.html` y `led.html` no tienen formulario de login. Cada uno trae `BRANCH_ACCOUNTS` (email y contraseña por sucursal, duplicado en los dos archivos) y el equipo elige la sucursal una vez; se recuerda en `hp_branch` (`StoreSession.rememberBranch`/`recallBranch`) y desde ahí inicia sesión solo. Sin red reintenta cada 15 s. "Cambiar sucursal" está en el menú de pantallas (clic en el reloj / doble clic fuera del LED) y en el selector de monitor del LED: inicia sesión con la otra cuenta y recién entonces recarga. Una sesión de una cuenta que no está en la lista se respeta
 - El primer superadmin se crea a mano en la consola: `users/{uid}/role = "superadmin"` (la pantalla "sin acceso" muestra el UID)
 - `screens/` en la raíz es el legado previo a los locales: solo lectura hasta "Eliminar datos antiguos"
 
@@ -68,6 +69,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `preload.js` expone `window.ledApp` (`getDisplays`, `moveToDisplay`): si existe, `led.html` lista los monitores desde Electron y mueve la ventana antes de `requestFullscreen()`, sin la Window Management API. En el navegador ese camino no se usa
 - Recuerda la última `?s=` en `settings.json` de userData; acepta `--s=x`, `--test`, `--debug`. Arranca con Windows, bloquea el apagado de pantalla, F5 recarga, Ctrl+Shift+I DevTools, Ctrl+Q sale
 - Si `npm run dist` falla con "Cannot create symbolic link" (winCodeSign), descomprimir el .7z de `%LOCALAPPDATA%\electron-builder\Cache\winCodeSign` en `winCodeSign-2.6.0` con `node_modules\7zip-bin\win\x64\7za.exe` e ignorar los errores de los .dylib
+
+### App de Android TV (`tv-app/`)
+- APK que empaqueta `../index.html`, `../store-session.js` y `../logoblanco.png` para televisores Android viejos (minSdk 19 = Android 4.4, WebView Chromium 30+ sin actualizar). `npm run apk` genera `dist/HomePoint Cartelera x.y.z.apk` (versión de `package.json`); `npm run web` solo arma los assets
+- `build.js` copia y transforma (el `index.html` original no se toca): JS a ES5 con Babel y verificado con acorn (`ecmaVersion: 5`; falla la build si algo se escapa), polyfills (core-js, fetch, `compat/compat.js`), Firebase **8.10.1** local en vez del compat 9 del CDN (misma API, ES5), CSS con autoprefixer y respaldos antes de cada `var()`/`clamp()`/`inset` (`clamp` → valor del medio). `compat/compat.css`: flex en vez de grid (`@supports not (display:grid)`) y márgenes bajo `html.no-flexgap`
+- En un WebView sin `var()` lo que cambia en vivo desde la config (color primario, fondo) queda con el valor de fábrica
+- `MainActivity` (Java, sin AndroidX): WebView a pantalla completa que sirve `assets/www` bajo `https://codew7.github.io/homepoint-signage/`, el sitio publicado en GitHub Pages (`ORIGIN`, `shouldInterceptRequest`); lo que no está en el APK va a la red. Pantalla siempre encendida, arranca con el TV (`BootReceiver`), aparece en el launcher de Android TV (banner), recrea el WebView si el motor se cae. Depuración con `chrome://inspect`. El dominio `signhp.dev.ar` se dio de baja (diciembre 2026); el `applicationId` `ar.dev.signhp.tv` se mantiene a propósito: si cambia, Android no actualiza la app ya instalada
+- Control remoto: OK abre el menú de pantallas, flechas recorren, Atrás cierra (nunca sale de la app), tecla Menú abre/cierra (`window.hpTv` en `index.html`). Por eso los botones usan `:focus` y no `:focus-visible` (además, un WebView viejo descarta la regla entera)
+- Firma: `tv-app/keystore/` (fuera del repo, con `keystore.properties`). Sin esa clave no se puede actualizar la app ya instalada: hay que guardar copia. Si falta, firma con la de debug
+- Toolchain: JDK 17 y Android SDK (platform 34, build-tools 34) en `%LOCALAPPDATA%`; `build.js` los busca ahí si no hay `JAVA_HOME`/`ANDROID_HOME`
 
 ### Admin: temas claro y oscuro
 - Tokens en `:root` (oscuro) y `:root[data-theme="light"]`. Las transparencias usan `rgba(var(--tint),a)` y la tinta `rgba(var(--ink-rgb),a)`: no escribir `rgba(255,255,255,...)` fijo, porque desaparece en el modo claro
@@ -203,7 +213,7 @@ Las reglas están en `database.rules.json` (y las de Storage en `storage.rules`)
 
 ## Files Structure
 
-- `index.html` - Reproductor (~1500 lines, embedded CSS + JS), requests fullscreen on first user interaction. `cartelera.html` was removed in commit 2a27298; older mentions of it in this file refer to `index.html`
+- `index.html` - Reproductor (~1700 lines, embedded CSS + JS), requests fullscreen on first user interaction. Also packaged as the Android TV APK (`tv-app/`). `cartelera.html` was removed in commit 2a27298; older mentions of it in this file refer to `index.html`
 - `admin.html` - ~1500 lines, embedded CSS + JS
 - `led.html` - Reproductor LED (dos imágenes en posición fija de píxel)
 - `store-session.js` - Puntos de venta: rutas por local, roles y overlays de selección (lo cargan los tres HTML)
